@@ -92,18 +92,19 @@ body.out .motivo,body.out .app-nav,body.out .foot{display:none}
 .msg-menu{position:fixed;z-index:100;background:#fff;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:.4rem;min-width:200px}
 .msg-menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:.5rem .8rem;border-radius:10px;font-weight:700}.msg-menu button:hover{background:#f1ecff}
 
-/* Login (portada dividida en dos columnas con estética menta/tech) */
-body.out {
-  background: url('../img/fondo.png') center / cover no-repeat fixed;
-}body.out::before{background:radial-gradient(circle at 18% 22%,rgba(46,196,160,.35),transparent 42%),radial-gradient(circle at 84% 18%,rgba(59,130,246,.22),transparent 40%),radial-gradient(circle at 75% 84%,rgba(124,92,252,.16),transparent 45%)}
-.login-wrap{min-height:calc(100vh - 3rem);display:flex;align-items:center;justify-content:center;padding:.5rem 0}
-.login-stage{position:relative;width:100%;max-width:960px;display:grid;grid-template-columns:1.02fr 1fr;gap:1.5rem;align-items:stretch;padding:1.35rem;border-radius:32px;background:linear-gradient(135deg,rgba(193,245,227,.82),rgba(227,249,246,.88) 55%,rgba(216,238,253,.88));box-shadow:0 24px 60px rgba(13,95,122,.22);border:2px solid rgba(255,255,255,.7);backdrop-filter:blur(14px);overflow:hidden}
-.login-visual{position:relative;z-index:2;border-radius:24px;overflow:hidden;box-shadow:0 14px 36px rgba(11,56,75,.2);display:flex}
+/* Login (pantalla completa 100vw x 100vh con estética menta/tech, sin contenedor centrado) */
+body.out{background:linear-gradient(135deg,#c1f5e3 0%,#e3f9f6 55%,#d8eefd 100%);min-height:100vh;overflow-x:hidden}
+body.out::before{background:radial-gradient(circle at 18% 22%,rgba(46,196,160,.28),transparent 42%),radial-gradient(circle at 84% 18%,rgba(59,130,246,.18),transparent 40%),radial-gradient(circle at 75% 84%,rgba(124,92,252,.14),transparent 45%)}
+body.out>main.container{width:100vw;max-width:100%!important;min-height:100vh;margin:0!important;padding:0!important}
+body.out [data-page="login"]{width:100%;min-height:100vh}
+.login-wrap{width:100%;min-height:100vh;display:flex;align-items:stretch;justify-content:stretch;padding:0;margin:0}
+.login-stage{position:relative;width:100vw;max-width:100%;min-height:100vh;display:grid;grid-template-columns:1.05fr 1fr;grid-template-rows:minmax(0,1fr);gap:clamp(1.25rem,2.5vw,3rem);align-items:stretch;padding:clamp(1rem,2.2vw,2.25rem);border-radius:0;background:linear-gradient(135deg,rgba(193,245,227,.88),rgba(227,249,246,.92) 55%,rgba(216,238,253,.92));box-shadow:none;border:0;overflow:hidden}
+.login-visual{position:relative;z-index:2;border-radius:24px;overflow:hidden;box-shadow:0 14px 36px rgba(11,56,75,.2);display:flex;min-height:0}
 .login-visual img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
-.login-card{position:relative;z-index:2;background:transparent;border-radius:24px;padding:.9rem 1.3rem;display:flex;flex-direction:column;justify-content:center}
-.login-brand{font-family:'Poppins',sans-serif;font-weight:700;color:#15324a;font-size:.98rem}
-.login-card .logo-lg{width:92px;height:92px;box-shadow:0 8px 22px rgba(13,95,122,.22)}
-.login-title{text-align:center;font-size:1.8rem;color:#0f3d57;margin-bottom:.75rem}
+.login-card{position:relative;z-index:2;background:transparent;border-radius:24px;width:min(100%,460px);margin:auto;padding:clamp(.5rem,1.5vh,1.2rem) clamp(.5rem,1.5vw,1.3rem);display:flex;flex-direction:column;justify-content:center}
+.login-brand{font-family:'Poppins',sans-serif;font-weight:700;color:#15324a;font-size:clamp(.95rem,1.1vw,1.08rem)}
+.login-card .logo-lg{width:clamp(82px,7vw,108px);height:clamp(82px,7vw,108px);box-shadow:0 8px 22px rgba(13,95,122,.22)}
+.login-title{text-align:center;font-size:clamp(1.6rem,2.2vw,2.15rem);color:#0f3d57;margin-bottom:.75rem}
 .lf-label{display:block;font-weight:700;margin:.55rem 0 .3rem;color:#15324a}
 .lf{display:flex;align-items:center;gap:.55rem;background:rgba(255,255,255,.95);border-radius:99px;padding:.15rem 1rem;color:#52677a;box-shadow:0 4px 14px rgba(15,61,87,.07)}
 .lf input{flex:1;min-width:0;border:0;background:transparent;padding:.7rem .2rem;outline:none;color:var(--ink)}.lf:focus-within{box-shadow:0 0 0 3px #7fd1dc,0 4px 14px rgba(15,61,87,.08)}
@@ -112,8 +113,9 @@ body.out {
 .link-forgot,.link-reg{border:0;background:none;padding:0;color:#0f6a8a;font-size:.9rem}.link-forgot{text-decoration:underline;font-weight:600}.link-reg b{color:#0d5f7a}
 .btn-ingresar{width:100%;border:0;border-radius:99px;padding:.85rem;font-weight:700;font-size:1.15rem;color:#fff;background:linear-gradient(120deg,#0d5f7a,#0e7490);box-shadow:0 10px 24px rgba(13,95,122,.34);transition:.2s}.btn-ingresar:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(13,95,122,.42)}
 .login-chip{position:absolute;z-index:1;pointer-events:none;background:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.7);border-radius:12px;padding:.25rem .55rem;font-weight:700;font-size:.82rem;color:#0f6a8a;box-shadow:0 6px 16px rgba(13,95,122,.1)}
-.login-chip.c1{top:18px;left:52%}.login-chip.c2{top:18%;right:24px}
-@media(max-width:899px){.login-stage{grid-template-columns:1fr;max-width:460px;padding:1rem;gap:.9rem}.login-visual{max-height:230px}.login-card{padding:.3rem .5rem .7rem}.login-chip{display:none}}
+.login-chip.c1{top:clamp(16px,2.8vh,30px);left:52%}.login-chip.c2{top:18%;right:clamp(20px,3vw,42px)}
+@media(min-width:900px){.login-visual{height:calc(100vh - clamp(2rem,4.4vw,4.5rem));position:sticky;top:clamp(1rem,2.2vw,2.25rem)}}
+@media(max-width:899px){.login-stage{grid-template-columns:1fr;grid-template-rows:auto 1fr;width:100%;min-height:100vh;padding:1rem;gap:.9rem}.login-visual{max-height:240px}.login-card{width:min(100%,460px);margin:0 auto;padding:.3rem .5rem 4rem}.login-chip{display:none}body.out .zoom{flex-direction:row;right:10px;bottom:8px;gap:4px}body.out .zoom button{width:34px;height:34px;font-size:.8rem}}
 /* Grabadora de voz */
 .rec-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;background:#fff1f3;border-radius:16px;padding:.6rem .9rem}.rec-bar.paused{background:#eef0ff}
 .rec-dot{width:12px;height:12px;border-radius:50%;background:#e5484d;animation:pulse 1s infinite}.rec-bar.paused .rec-dot{background:#9aa5b8;animation:none}

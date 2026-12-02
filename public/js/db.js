@@ -74,7 +74,7 @@
     document.body.insertAdjacentHTML('afterbegin', '<div style="padding:2rem;font:700 1.1rem sans-serif;color:#b00">No hay conexión con la base de datos. Inicia el servidor (npm start) y recarga la página.</div>');
     return;
   }
-  const s = document.createElement('script'); s.src = 'js/app.js?v=6'; document.body.appendChild(s);
+  const s = document.createElement('script'); s.src = 'js/app.js?v=7'; document.body.appendChild(s);
 
   /* Sincronización: cada 4 s trae los cambios de otras personas (chats, comunidad, contacto, panel admin) */
   async function refresh(force) {

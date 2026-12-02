@@ -6,8 +6,7 @@ INSTALAR (sobre una carpeta NUEVA; haz copia de tu base de datos antes)
 3. Copia .env.example como .env (Copy-Item .env.example .env) y complétalo con tus datos.
    - ADMIN_PASSWORD: mínimo 12 caracteres.
    - SESSION_SECRET: mínimo 32 caracteres.
-4. Base de datos NUEVA: importa schema.sql. Base existente: no hace falta; al iniciar, el servidor agrega lo que falta
-   (columna names, columna pw_changed, tabla password_resets, contraseñas más largas).
+4. Base de datos NUEVA: importa schema.sql y luego procedures_functions.sql. Base existente: importa procedures_functions.sql; al iniciar, el servidor agrega columnas o tablas que falten.
 5. npm test   (pruebas de permisos y seguridad)   y   npm start
 6. Abre http://localhost:3000 y recarga con Ctrl+F5 (cambió el código del navegador).
 

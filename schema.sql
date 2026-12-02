@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS chats (
 CREATE TABLE IF NOT EXISTS chat_members (
   chat_id BIGINT NOT NULL,
   user_id BIGINT NOT NULL,
+  joined_at BIGINT NOT NULL DEFAULT 0,          -- instante desde el cual el miembro recibe mensajes
   PRIMARY KEY (chat_id, user_id),
   FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE

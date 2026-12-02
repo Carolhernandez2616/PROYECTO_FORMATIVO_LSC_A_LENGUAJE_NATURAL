@@ -39,8 +39,8 @@ const bearer = req => { const h = req.get('authorization') || ''; return h.start
 
 async function authenticate(token) {
   const p = tokens.verify(token); if (!p) return null;
-  const [r] = await pool.query('SELECT id,name,role,pw_changed FROM users WHERE id=?', [p.uid]);
-  const u = r[0];
+  const [r] = await pool.query('CALL sp_usuario_auth_info(?)', [p.uid]);
+  const u = r[0][0];
   if (!u || p.iat < Number(u.pw_changed)) return null; // la sesión deja de valer si se cambió la contraseña
   return { id: Number(u.id), name: u.name, role: u.role };
 }
@@ -67,7 +67,7 @@ app.post('/api/auth/register', small, wrap(async (req, res) => {
   const nm = (typeof name === 'string' && name.trim().slice(0, 120)) || 'Usuario', pass = await sec.hashPassword(password);
   for (let i = 0, id = Date.now(); i < 5; i++, id++) {
     try {
-      await pool.query('INSERT INTO users(id,name,email,pass,role) VALUES(?,?,?,?,?)', [id, nm, em, pass, role]);
+      await pool.query('CALL sp_usuario_insertar(?,?,?,?,?)', [id, nm, em, pass, role]);
       return res.json(sessionFor({ id, name: nm, role }));
     } catch (e) {
       if (e.code === 'ER_DUP_ENTRY' && /email/i.test(e.message)) return res.status(409).json({ error: 'Ese correo ya existe.' });
@@ -84,11 +84,11 @@ app.post('/api/auth/login', small, wrap(async (req, res) => {
   if (RECAPTCHA_ON && !(await sec.verifyRecaptcha(RECAPTCHA_SECRET, recaptchaToken, req.ip))) {
     return res.status(400).json({ error: 'Completa la verificación reCAPTCHA e inténtalo de nuevo.' });
   }
-  const [r] = await pool.query('SELECT id,name,pass,role FROM users WHERE email=?', [em]);
-  const u = r[0], ok = u ? await sec.verifyPassword(String(password || ''), u.pass) : (await sec.verifyPassword(String(password || ''), await DUMMY), false);
+  const [r] = await pool.query('CALL sp_usuario_buscar_email(?)', [em]);
+  const u = r[0][0], ok = u ? await sec.verifyPassword(String(password || ''), u.pass) : (await sec.verifyPassword(String(password || ''), await DUMMY), false);
   if (!ok) return res.status(401).json({ error: 'Correo o contraseña incorrectos.' });
   limiter.clear('em:' + em);
-  if (sec.isLegacyHash(u.pass)) await pool.query('UPDATE users SET pass=? WHERE id=?', [await sec.hashPassword(password), u.id]); // migra al formato seguro
+  if (sec.isLegacyHash(u.pass)) await pool.query('CALL sp_usuario_actualizar_password(?,?,NULL)', [u.id, await sec.hashPassword(password)]); // migra al formato seguro
   res.json(sessionFor(u));
 }));
 
@@ -106,11 +106,10 @@ app.post('/api/auth/forgot', small, wrap(async (req, res) => {
     : 'El envío de correo no está configurado en este servidor. Quien administra la instalación puede entregarte el enlace, que aparece en la terminal del servidor.';
   if (limiter.tooMany('fi:' + req.ip, 10, 3600e3) || limiter.tooMany('fe:' + em, 3, 3600e3)) return res.status(429).json({ error: 'Demasiadas solicitudes. Inténtalo más tarde.' });
   if (EMAIL.test(em)) {
-    const [r] = await pool.query('SELECT id FROM users WHERE email=?', [em]);
-    if (r[0]) {
+    const [r] = await pool.query('CALL sp_usuario_buscar_email(?)', [em]);
+    if (r[0][0]) {
       const token = crypto.randomBytes(32).toString('base64url');
-      await pool.query('DELETE FROM password_resets WHERE user_id=?', [r[0].id]);
-      await pool.query('INSERT INTO password_resets(user_id,token_hash,expires) VALUES(?,?,?)', [r[0].id, sec.sha256(token), Date.now() + 15 * 60e3]);
+      await pool.query('CALL sp_reset_crear(?,?,?)', [r[0][0].id, sec.sha256(token), Date.now() + 15 * 60e3]);
       const link = `${APP_URL}/#reset=${token}`;
       try {
         const sent = await sendMail(em, 'Restablecer tu contraseña · Manos que Hablan', `Recibimos una solicitud para cambiar tu contraseña.\n\nAbre este enlace (válido 15 minutos y de un solo uso):\n${link}\n\nSi no fuiste tú, ignora este mensaje.`);
@@ -129,12 +128,13 @@ app.post('/api/auth/reset', small, wrap(async (req, res) => {
   const pass = await sec.hashPassword(password), c = await pool.getConnection();
   try {
     await c.beginTransaction();
-    const [r] = await c.query('SELECT id,user_id FROM password_resets WHERE token_hash=? AND expires>? FOR UPDATE', [sec.sha256(token), Date.now()]);
-    if (!r[0]) { await c.rollback(); return res.status(400).json({ error: 'El enlace venció o ya se usó. Solicita uno nuevo.' }); }
-    await c.query('UPDATE users SET pass=?,pw_changed=? WHERE id=?', [pass, Date.now(), r[0].user_id]);
-    await c.query('DELETE FROM password_resets WHERE user_id=?', [r[0].user_id]);
+    const [r] = await c.query('CALL sp_reset_validar(?,?)', [sec.sha256(token), Date.now()]);
+    const hit = r[0][0];
+    if (!hit) { await c.rollback(); return res.status(400).json({ error: 'El enlace venció o ya se usó. Solicita uno nuevo.' }); }
+    await c.query('CALL sp_usuario_actualizar_password(?,?,?)', [hit.user_id, pass, Date.now()]);
+    await c.query('CALL sp_reset_eliminar_usuario(?)', [hit.user_id]);
     await c.commit();
-    closeSockets(Number(r[0].user_id));
+    closeSockets(Number(hit.user_id));
     res.json({ ok: true });
   } catch (e) { await c.rollback(); throw e; } finally { c.release(); }
 }));
@@ -142,9 +142,10 @@ app.post('/api/auth/reset', small, wrap(async (req, res) => {
 app.get('/api/users/lookup', requireAuth, wrap(async (req, res) => {
   if (limiter.tooMany('lk:' + req.user.id, 30, 60e3)) return res.status(429).json({ error: 'Demasiadas búsquedas.' });
   const em = String(req.query.email || '').trim().toLowerCase();
-  const [r] = await pool.query("SELECT id,name,role FROM users WHERE email=? AND role<>'admin'", [em]);
-  if (!r[0]) return res.status(404).json({ error: 'No existe una cuenta con ese correo.' });
-  res.json({ id: Number(r[0].id), name: r[0].name, role: r[0].role });
+  const [r] = await pool.query('CALL sp_usuario_lookup_publico(?)', [em]);
+  const hit = r[0][0];
+  if (!hit) return res.status(404).json({ error: 'No existe una cuenta con ese correo.' });
+  res.json({ id: Number(hit.id), name: hit.name, role: hit.role });
 }));
 
 /* ---------- lectura: cada persona recibe solo lo que le corresponde ---------- */
@@ -157,18 +158,19 @@ async function bootstrap(c, me) {
   const [us] = await c.query('SELECT id,name,email,role FROM users ORDER BY id');
   out.users = us.map(u => (admin || Number(u.id) === me.id ? u : { id: u.id, name: u.name, role: u.role })); // sin contraseñas; el correo solo para ti y el administrador
 
-  const [mine] = await c.query('SELECT chat_id FROM chat_members WHERE user_id=?', [me.id]);
+  const [mine] = await c.query('SELECT chat_id,joined_at FROM chat_members WHERE user_id=?', [me.id]);
   const mineIds = new Set(mine.map(x => Number(x.chat_id)));
+  const joinedMap = new Map(mine.map(x => [Number(x.chat_id), Number(x.joined_at || 0)]));
   const [ch] = await c.query('SELECT id,title,owner,names FROM chats ORDER BY id');
   const vis = ch.filter(x => admin || mineIds.has(Number(x.id)));
   const [mb] = vis.length ? await c.query('SELECT chat_id,user_id FROM chat_members WHERE chat_id IN (?)', [vis.map(x => x.id)]) : [[]];
   const [ms] = mineIds.size ? await c.query('SELECT * FROM messages WHERE chat_id IN (?) ORDER BY t,id', [[...mineIds]]) : [[]];
   out.chats = vis.map(x => {
-    const own = mineIds.has(Number(x.id));
+    const own = mineIds.has(Number(x.id)), since = joinedMap.get(Number(x.id)) || 0;
     return {
       id: x.id, title: own ? x.title : 'Chat de otras personas', owner: x.owner, ...(own && x.names ? { names: JSON.parse(x.names) } : {}),
       members: mb.filter(m => m.chat_id === x.id).map(m => m.user_id),
-      msgs: own ? ms.filter(m => m.chat_id === x.id).map(m => clean({
+      msgs: own ? ms.filter(m => m.chat_id === x.id && Number(m.t || 0) >= since).map(m => clean({
         id: m.id, uid: m.uid, from: m.from_role, sordo: m.sordo, oyente: m.oyente, orig: m.orig, src: m.src, t: m.t, type: m.type, dur: m.dur, audio: m.audio,
         deleted: m.deleted ? true : null, edited: m.edited ? true : null, fwd: m.fwd ? true : null, hiddenFor: m.hidden_for ? JSON.parse(m.hidden_for) : null
       })) : []
@@ -226,8 +228,9 @@ const pairCache = new Map();
 async function sharesChat(a, b) {
   const k = a < b ? `${a}:${b}` : `${b}:${a}`, hit = pairCache.get(k);
   if (hit && Date.now() - hit.t < 30e3) return hit.ok;
-  const [r] = await pool.query('SELECT 1 FROM chat_members x JOIN chat_members y ON x.chat_id=y.chat_id WHERE x.user_id=? AND y.user_id=? LIMIT 1', [a, b]);
-  pairCache.set(k, { ok: !!r[0], t: Date.now() }); return !!r[0];
+  const [r] = await pool.query('SELECT fn_comparten_chat(?,?) AS ok', [a, b]);
+  const ok = !!(r[0] && r[0].ok);
+  pairCache.set(k, { ok, t: Date.now() }); return ok;
 }
 const SIGNALS = new Set(['invite', 'accept', 'decline', 'busy', 'offer', 'answer', 'ice', 'end']);
 function startSignaling(server) {
@@ -274,6 +277,7 @@ async function initialize() {
   try {
     const tryQ = async (sql, ok = []) => { try { await c.query(sql); } catch (e) { if (!ok.includes(e.code)) throw e; } };
     await tryQ('ALTER TABLE chats ADD COLUMN names TEXT NULL', ['ER_DUP_FIELDNAME']);
+    await tryQ('ALTER TABLE chat_members ADD COLUMN joined_at BIGINT NOT NULL DEFAULT 0', ['ER_DUP_FIELDNAME']);
     await tryQ('ALTER TABLE users MODIFY pass VARCHAR(255) NOT NULL');
     await tryQ('ALTER TABLE users ADD COLUMN pw_changed BIGINT NOT NULL DEFAULT 0', ['ER_DUP_FIELDNAME']);
     await c.query(`CREATE TABLE IF NOT EXISTS password_resets (
@@ -287,10 +291,10 @@ async function initialize() {
     if (!adm[0]) {
       if (!email || !pw) throw new Error('No existe administrador: define ADMIN_EMAIL y ADMIN_PASSWORD (mínimo 12 caracteres) en .env');
       const [one] = await c.query('SELECT id FROM users WHERE id=1');
-      await c.query("INSERT INTO users(id,name,email,pass,role) VALUES(?,'Administrador',?,?,'admin')", [one[0] ? Date.now() : 1, email, await sec.hashPassword(pw)]);
+      await c.query("CALL sp_usuario_insertar(?,'Administrador',?,?,'admin')", [one[0] ? Date.now() : 1, email, await sec.hashPassword(pw)]);
     } else if (adm[0].pass === defaultPw) {
       if (!email || !pw) throw new Error('El administrador usa la contraseña pública de la versión demo. Define ADMIN_EMAIL y ADMIN_PASSWORD en .env para reemplazarla.');
-      await c.query('UPDATE users SET email=?,pass=?,pw_changed=? WHERE id=?', [email, await sec.hashPassword(pw), Date.now(), adm[0].id]);
+      await c.query('CALL sp_usuario_actualizar_admin_demo(?,?,?,?)', [adm[0].id, email, await sec.hashPassword(pw), Date.now()]);
     }
     await c.query("INSERT IGNORE INTO posts(id,uid,name,role,text,pinned) VALUES(1,'ejemplo','Karol','sordo','¡Hola, comunidad! Soy Karol. Me encanta poder escribir en mi estructura y que las demás personas me entiendan 💜',1)");
     await c.query("INSERT IGNORE INTO comments(id,post_id,parent_id,uid,name,role,text) VALUES(2,1,NULL,'ejemplo','Equipo Manos que Hablan','oyente','¡Bienvenida, Karol! Aquí todas las formas de comunicar valen 🤟')");

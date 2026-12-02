@@ -130,3 +130,62 @@ test('seguridad: verificación reCAPTCHA', async () => {
   const errFetch = async () => { throw new Error('network'); };
   assert.equal(await sec.verifyRecaptcha('sec', 'tok123', '127.0.0.1', errFetch), false);
 });
+
+test('mensajes e invitaciones: bloquea envío sin destinatario y fija joined_at al invitar', async () => {
+  const d = setup();
+  // Chat normal sin invitado (ej. "Luis" con solo el creador) rechaza mensajes nuevos con 400
+  await save(d, 'chats', ana, { upsert: [{ id: 50, title: 'Luis', owner: 100, members: [100], membersAdd: [100], membersRemove: [], msgs: [] }] });
+  assert.equal(await status(save(d, 'chats', ana, { upsert: [{ id: 50, membersAdd: [], membersRemove: [], msgs: [{ id: 'pre1', uid: 100, sordo: 'HOLA', oyente: 'Hola', t: 1000 }] }] })), 400);
+
+  // "Mi primer chat" sí permite enviar mensajes con 1 solo miembro
+  await save(d, 'chats', ana, { upsert: [{ id: 51, title: 'Mi primer chat', owner: 100, members: [100], membersAdd: [100], membersRemove: [], msgs: [] }] });
+  assert.equal(await status(save(d, 'chats', ana, { upsert: [{ id: 51, membersAdd: [], membersRemove: [], msgs: [{ id: 'p1', uid: 100, sordo: 'HOLA', oyente: 'Hola', t: 1000 }] }] })), 200);
+
+  // Chat con Ana y Admin: mensaje previo no debe ser visible para Luis cuando sea invitado después
+  await save(d, 'chats', ana, { upsert: [{ id: 52, title: 'Equipo', owner: 100, members: [100], membersAdd: [100], membersRemove: [], msgs: [] }] });
+  await save(d, 'chats', ana, { upsert: [{ id: 52, membersAdd: [1], membersRemove: [], msgs: [] }] });
+  assert.equal(await status(save(d, 'chats', ana, { upsert: [{ id: 52, membersAdd: [], membersRemove: [], msgs: [{ id: 'm_old', uid: 100, sordo: 'ANTES', oyente: 'Antes', t: 5000 }] }] })), 200);
+  const oldMsg = d.T.messages.get('m_old');
+  await save(d, 'chats', ana, { upsert: [{ id: 52, membersAdd: [200], membersRemove: [], msgs: [] }] });
+  const luisMember = d.T.members.find(m => m.c === 52 && m.u === 200);
+  assert.ok(luisMember && Number(luisMember.joined_at) > Number(oldMsg.t), 'joined_at debe ser posterior al último mensaje previo');
+  assert.equal(await status(save(d, 'chats', ana, { upsert: [{ id: 52, membersAdd: [], membersRemove: [], msgs: [{ id: 'm_new', uid: 100, sordo: 'DESPUÉS', oyente: 'Después', t: 1 }] }] })), 200);
+  const newMsg = d.T.messages.get('m_new');
+  assert.ok(Number(newMsg.t) >= Number(luisMember.joined_at), 'nuevo mensaje debe quedar con timestamp >= joined_at del invitado');
+});
+
+test('gramática SVO (Oyente) y SOV (Persona sorda LSC)', async () => {
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
+  const i0 = src.indexOf('/* ---------- MOTOR DE TRADUCCIÓN'), i1 = src.indexOf('/* ---------- CHATS:');
+  assert.ok(i0 >= 0 && i1 > i0, 'sección de traducción encontrada en app.js');
+  const ctx = { AI: { endpoint: null, key: '', model: '' }, fetch: () => Promise.reject(new Error('no network')) };
+  vm.createContext(ctx);
+  vm.runInContext(src.slice(i0, i1) + '\nthis.__api = { esToLsc, lscToEs, detect, buildMsg };', ctx);
+  const { esToLsc, lscToEs, detect, buildMsg } = ctx.__api;
+
+  // Español SVO -> LSC SOV (verbos listados y no listados, vocativo + pronombre)
+  assert.equal(esToLsc('Yo quiero agua'), 'YO AGUA QUERER');
+  assert.equal(esToLsc('El niño estudia matemáticas'), 'NIÑO MATEMÁTICAS ESTUDIAR');
+  assert.equal(esToLsc('Luis, yo necesito ayuda'), 'LUIS YO AYUDA NECESITAR');
+
+  // LSC SOV -> Español SVO (artículos, preposiciones, preguntas sí/no, sin verbo)
+  assert.equal(lscToEs('EL NIÑO PAN COMER'), 'El niño come pan.');
+  assert.equal(lscToEs('YO EN LA CASA VIVIR'), 'Yo vivo en la casa.');
+  assert.equal(lscToEs('TÚ AGUA QUERER ?'), '¿Tú quieres agua?');
+  assert.equal(lscToEs('YO HAMBRE'), 'Yo tengo hambre.');
+  assert.equal(lscToEs('BAÑO DÓNDE'), '¿Dónde está el baño?');
+
+  // Detección de glosa sin verbo aunque escriba un usuario oyente
+  assert.equal(detect('YO HAMBRE', 'oyente'), 'lsc');
+  assert.equal(detect('BAÑO DÓNDE', 'oyente'), 'lsc');
+
+  // buildMsg normaliza sordo=SOV y oyente=SVO incluso con orden mixto
+  const mSordo = await buildMsg('YO QUERER AGUA', 'sordo');
+  assert.equal(mSordo.sordo, 'YO AGUA QUERER');
+  assert.equal(mSordo.oyente, 'YO QUIERO AGUA.');
+
+  const mOyente = await buildMsg('El niño come pan', 'oyente');
+  assert.equal(mOyente.oyente, 'El niño come pan');
+  assert.equal(mOyente.sordo, 'Niño pan comer');
+});

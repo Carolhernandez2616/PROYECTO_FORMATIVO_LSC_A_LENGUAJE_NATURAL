@@ -82,7 +82,7 @@ function renderAuth() {
     ? `<span class="text-white me-2">${session.role === 'admin' ? '🛡️' : session.role === 'sordo' ? '🧏' : '👂'} ${esc(session.name)}</span><button class="btn btn-sm btn-outline-light" id="logout">Salir</button>`
     : `<a class="btn btn-sm btn-grad" href="#login">Entrar</a>`;
   $('#navAdmin').hidden = !(session && session.role === 'admin');
-  const lo = $('#logout'); if (lo) lo.onclick = async () => { beat(false); session = null; sessionStorage.removeItem('lsc_session'); try { WS && WS.close(); } catch {} await new Promise(r => setTimeout(r, 150)); sessionStorage.removeItem('lsc_token'); try { await store.reload(); } catch {} resetAuthForm(); renderAuth(); location.hash = '#login'; route(); };
+  const lo = $('#logout'); if (lo) lo.onclick = async () => { beat(false); session = null; activeChat = null; chatLang = null; avLast = ''; sessionStorage.removeItem('lsc_session'); try { WS && WS.close(); } catch {} await new Promise(r => setTimeout(r, 150)); sessionStorage.removeItem('lsc_token'); try { await store.reload(); } catch {} resetAuthForm(); renderAuth(); location.hash = '#login'; route(); };
 }
 
 /* ---------- MOTOR DE TRADUCCIÓN (reglas) ----------
@@ -97,9 +97,9 @@ const SUBJ_DEF = ['YO', 'TÚ', 'ÉL', 'NOSOTROS', 'ELLOS'], CLITIC = ['me', 'te'
 const POSS = ['mi', 'tu', 'su', 'mis', 'tus', 'sus', 'nuestro', 'nuestra'];
 const TIMEW = { ayer: 'pret', anoche: 'pret', antes: 'pret', hoy: 'pres', ahora: 'pres', 'mañana': 'fut' };
 const QW = ['qué', 'dónde', 'quién', 'cuándo', 'cómo', 'cuánto', 'porqué'];
-const STOP = ['el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'a', 'al', 'en', 'por', 'para', 'que'];
-const NOUNS = { pan: 'el', agua: 'el', casa: 'la', baño: 'el', ayuda: 'la', comida: 'la', familia: 'la', amigo: 'el', escuela: 'la', trabajo: 'el', libro: 'el', leche: 'la', café: 'el', dinero: 'el', médico: 'el', carne: 'la', teléfono: 'el', celular: 'el', colegio: 'el', hospital: 'el', parque: 'el', cocina: 'la', ropa: 'la', mesa: 'la', silla: 'la', puerta: 'la', ventana: 'la', perro: 'el', gato: 'el', carro: 'el', moto: 'la', bicicleta: 'la', tarea: 'la', clase: 'la', música: 'la', computador: 'el', cuarto: 'el', habitación: 'la', ciudad: 'la', universidad: 'la' };
-const LOCV = ['estudiar', 'trabajar', 'vivir', 'estar', 'jugar'], PLACES = ['casa', 'escuela', 'colegio', 'hospital', 'parque', 'baño'];
+const STOP = ['el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'a', 'al', 'en', 'por', 'para', 'que', 'con'];
+const NOUNS = { pan: 'el', agua: 'el', casa: 'la', baño: 'el', ayuda: 'la', comida: 'la', familia: 'la', amigo: 'el', escuela: 'la', trabajo: 'el', libro: 'el', leche: 'la', café: 'el', dinero: 'el', médico: 'el', carne: 'la', teléfono: 'el', celular: 'el', colegio: 'el', hospital: 'el', parque: 'el', cocina: 'la', ropa: 'la', mesa: 'la', silla: 'la', puerta: 'la', ventana: 'la', perro: 'el', gato: 'el', carro: 'el', moto: 'la', bicicleta: 'la', tarea: 'la', clase: 'la', música: 'la', computador: 'el', cuarto: 'el', habitación: 'la', ciudad: 'la', universidad: 'la', código: 'el', programa: 'el', proyecto: 'el', examen: 'el', seña: 'la', video: 'el', foto: 'la', profesor: 'el', profesora: 'la', estudiante: 'el', niño: 'el', niña: 'la', tienda: 'la', oficina: 'la', biblioteca: 'la', mensaje: 'el', respuesta: 'la', pregunta: 'la' };
+const LOCV = ['estudiar', 'trabajar', 'vivir', 'estar', 'jugar'], PLACES = ['casa', 'escuela', 'colegio', 'hospital', 'parque', 'baño', 'tienda', 'oficina', 'biblioteca', 'universidad', 'ciudad', 'cuarto'];
 const withArt = (w, dest) => !NOUNS[w] ? w : dest ? (NOUNS[w] === 'el' ? 'al ' : 'a la ') + w : NOUNS[w] + ' ' + w;
 // Presente y pretérito: [yo, tú, él/ella, nosotros, ellos]
 const IRR = {
@@ -116,16 +116,26 @@ const IRR = {
   venir: { pres: ['vengo', 'vienes', 'viene', 'venimos', 'vienen'], pret: ['vine', 'viniste', 'vino', 'vinimos', 'vinieron'] },
   dar: { pres: ['doy', 'das', 'da', 'damos', 'dan'], pret: ['di', 'diste', 'dio', 'dimos', 'dieron'] },
   poner: { pres: ['pongo', 'pones', 'pone', 'ponemos', 'ponen'], pret: ['puse', 'pusiste', 'puso', 'pusimos', 'pusieron'] },
-  salir: { pres: ['salgo', 'sales', 'sale', 'salimos', 'salen'] },
-  conocer: { pres: ['conozco', 'conoces', 'conoce', 'conocemos', 'conocen'] },
-  jugar: { pres: ['juego', 'juegas', 'juega', 'jugamos', 'juegan'] },
+  salir: { pres: ['salgo', 'sales', 'sale', 'salimos', 'salen'], pret: ['salí', 'saliste', 'salió', 'salimos', 'salieron'] },
+  conocer: { pres: ['conozco', 'conoces', 'conoce', 'conocemos', 'conocen'], pret: ['conocí', 'conociste', 'conoció', 'conocimos', 'conocieron'] },
+  jugar: { pres: ['juego', 'juegas', 'juega', 'jugamos', 'juegan'], pret: ['jugué', 'jugaste', 'jugó', 'jugamos', 'jugaron'] },
   dormir: { pres: ['duermo', 'duermes', 'duerme', 'dormimos', 'duermen'], pret: ['dormí', 'dormiste', 'durmió', 'dormimos', 'durmieron'] },
   pedir: { pres: ['pido', 'pides', 'pide', 'pedimos', 'piden'], pret: ['pedí', 'pediste', 'pidió', 'pedimos', 'pidieron'] },
-  entender: { pres: ['entiendo', 'entiendes', 'entiende', 'entendemos', 'entienden'] },
-  volver: { pres: ['vuelvo', 'vuelves', 'vuelve', 'volvemos', 'vuelven'] },
-  doler: { pres: ['duelo', 'dueles', 'duele', 'dolemos', 'duelen'] }, costar: { pres: ['cuesto', 'cuestas', 'cuesta', 'costamos', 'cuestan'] }, leer: { pres: ['leo', 'lees', 'lee', 'leemos', 'leen'], pret: ['leí', 'leíste', 'leyó', 'leímos', 'leyeron'] }
+  entender: { pres: ['entiendo', 'entiendes', 'entiende', 'entendemos', 'entienden'], pret: ['entendí', 'entendiste', 'entendió', 'entendimos', 'entendieron'] },
+  volver: { pres: ['vuelvo', 'vuelves', 'vuelve', 'volvemos', 'vuelven'], pret: ['volví', 'volviste', 'volvió', 'volvimos', 'volvieron'] },
+  doler: { pres: ['duelo', 'dueles', 'duele', 'dolemos', 'duelen'], pret: ['dolí', 'doliste', 'dolió', 'dolimos', 'dolieron'] },
+  costar: { pres: ['cuesto', 'cuestas', 'cuesta', 'costamos', 'cuestan'], pret: ['costé', 'costaste', 'costó', 'costamos', 'costaron'] },
+  leer: { pres: ['leo', 'lees', 'lee', 'leemos', 'leen'], pret: ['leí', 'leíste', 'leyó', 'leímos', 'leyeron'] },
+  empezar: { pres: ['empiezo', 'empiezas', 'empieza', 'empezamos', 'empiezan'], pret: ['empecé', 'empezaste', 'empezó', 'empezamos', 'empezaron'] },
+  comenzar: { pres: ['comienzo', 'comienzas', 'comienza', 'comenzamos', 'comienzan'], pret: ['comencé', 'comenzaste', 'comenzó', 'comenzamos', 'comenzaron'] },
+  pensar: { pres: ['pienso', 'piensas', 'piensa', 'pensamos', 'piensan'] },
+  cerrar: { pres: ['cierro', 'cierras', 'cierra', 'cerramos', 'cierran'] },
+  mostrar: { pres: ['muestro', 'muestras', 'muestra', 'mostramos', 'muestran'] },
+  recordar: { pres: ['recuerdo', 'recuerdas', 'recuerda', 'recordamos', 'recuerdan'] },
+  encontrar: { pres: ['encuentro', 'encuentras', 'encuentra', 'encontramos', 'encuentran'] },
+  traducir: { pres: ['traduzco', 'traduces', 'traduce', 'traducimos', 'traducen'], pret: ['traduje', 'tradujiste', 'tradujo', 'tradujimos', 'tradujeron'] }
 };
-const REG = 'hablar comprar ayudar necesitar trabajar estudiar caminar llamar buscar mirar escuchar cocinar bailar cantar pagar llevar tomar usar viajar esperar enseñar practicar cuidar olvidar recordar preguntar contestar gustar amar limpiar lavar abrazar saludar visitar invitar ayudar comer beber aprender vender correr deber comprender responder vivir escribir abrir recibir subir compartir decidir'.split(' ');
+const REG = 'hablar comprar ayudar necesitar trabajar estudiar caminar llamar buscar mirar escuchar cocinar bailar cantar pagar llevar tomar usar viajar esperar enseñar practicar cuidar olvidar preguntar contestar gustar amar limpiar lavar abrazar saludar visitar invitar comer beber aprender vender correr deber comprender responder vivir escribir abrir recibir subir compartir decidir explicar entregar programar diseñar crear guardar enviar borrar editar activar apagar grabar descargar participar evaluar revisar deletrear signar terminar'.split(' ');
 const VERBS = new Set([...Object.keys(IRR), ...REG]), MODAL = ['querer', 'poder', 'necesitar', 'deber', 'ir', 'tener', 'saber'];
 const NOT_V = new Set(['ayer', 'mujer', 'lugar', 'hogar', 'taller', 'celular', 'azúcar', 'azucar', 'dólar', 'militar', 'familiar', 'particular', 'popular', 'regular', 'pilar', 'bar', 'mar', 'par']);
 const looseInf = w => VERBS.has(w) || (/^[a-záéíóúñ]{3,}(ar|er|ir)$/.test(w) && !NOT_V.has(w));
@@ -145,7 +155,9 @@ function conj(inf, t, p) { // conjuga cualquier infinitivo (regulares por termin
 const FORMS = {}; // forma conjugada → [infinitivo, persona, tiempo]
 VERBS.forEach(v => ['pres', 'pret', 'fut', 'impf'].forEach(t => [0, 1, 2, 3, 4].forEach(p => { const f = conj(v, t, p); if (!FORMS[f]) FORMS[f] = [v, p, t]; const g = strip(f); if (t !== 'pres' && !FORMS[g]) FORMS[g] = [v, p, t]; }))); // también sin tilde: «ire», «comere»
 const clean = t => t.toLowerCase().replace(/por qué/g, 'porqué').replace(/[¿?¡!.,;:]/g, ' ').split(/\s+/).filter(Boolean);
-const guess = w => [w.replace(/(aron|amos|ó|an|as|a|o)$/, '') + 'ar', /(aron|ó)$/.test(w) ? 'pret' : 'pres']; // verbo no listado
+const NOT_GUESS_V = /^(buen[oa]s?|mal[oa]s?|nuev[oa]s?|viej[oa]s?|grand[ea]s?|pequeñ[oa]s?|bonit[oa]s?|alt[oa]s?|baj[oa]s?|ric[oa]s?|roj[oa]s?|blanc[oa]s?|negr[oa]s?|amig[oa]s?|herman[oa]s?|hij[oa]s?|prim[oa]s?|tí[oa]s?|maestr[oa]s?|alumn[oa]s?|código|programa|proyecto|video|foto|clase|tarea|libro|agua|pan|casa|baño|carro|moto|perro|gato)$/;
+const looksVerb = w => w && w.length >= 3 && !NOUNS[w] && !STOP.includes(w) && !NOT_GUESS_V.test(w) && /(ieron|amos|emos|imos|aron|aste|iste|ió|ó|an|en|as|es|a|e|o)$/.test(w);
+const guess = w => [/(ieron|imos|iste)$/.test(w) ? w.replace(/(ieron|imos|iste)$/, '') + 'er' : w.replace(/(aron|amos|emos|aste|ió|ó|an|en|as|es|a|e|o)$/, '') + 'ar', /(ieron|aron|aste|iste|ió|ó)$/.test(w) ? 'pret' : 'pres']; // verbo no listado
 
 /* Español (S-V-O) → LSC (S-O-V) */
 function esToLsc(text) {
@@ -154,20 +166,22 @@ function esToLsc(text) {
   const q = toks.find(w => QW.includes(w)); toks = toks.filter(w => w !== q);
   const neg = toks.includes('no'); toks = toks.filter(w => w !== 'no' && !STOP.includes(w));
   let voc = []; // vocativo: «hola nubia, iré…» → NUBIA no es el sujeto
-  const fin = (tm, s, o, v) => [...voc, ...tm, s, ...o, ...v, neg ? 'NO' : '', q ? (q === 'porqué' ? 'POR QUÉ' : U(q)) : (isQ ? '?' : '')].filter(Boolean).join(' ');
+  const fin = (tm, s, o, v) => [...voc.map(U), ...tm, s, ...o, ...v, neg ? 'NO' : '', q ? (q === 'porqué' ? 'POR QUÉ' : U(q)) : (isQ ? '?' : '')].filter(Boolean).join(' ');
   const gi = toks.findIndex(w => w === 'gusta' || w === 'gustan'); // "me gusta el pan" → YO PAN GUSTAR
   if (gi > 0 && CLITIC.includes(toks[gi - 1])) return fin(times.map(U), SUBJ_DEF[CLITIC.indexOf(toks[gi - 1])], toks.filter((_, i) => i !== gi && i !== gi - 1).map(U), ['GUSTAR']);
   toks = toks.filter(w => !['me', 'te', 'se', 'nos'].includes(w)); // reflexivos: «me llamo» → YO … LLAMAR
   let vi = toks.findIndex(w => FORMS[w]), inf, p, t;
   if (vi >= 0) [inf, p, t] = FORMS[toks[vi]];
-  else if (toks.length > 1 && PRON[toks[0]] !== undefined) { vi = 1; [inf, t] = guess(toks[1]); p = PRON[toks[0]]; }
+  else if (toks.length > 1 && PRON[toks[0]] !== undefined && !ESTAR_W.includes(toks[1]) && !TENER_W.includes(toks[1]) && !NOT_GUESS_V.test(toks[1])) { vi = 1; [inf, t] = guess(toks[1]); p = PRON[toks[0]]; }
+  else if (toks.length > 1 && looksVerb(toks[1]) && !ESTAR_W.includes(toks[1]) && !TENER_W.includes(toks[1])) { vi = 1; [inf, t] = guess(toks[1]); p = 2; }
   if (vi < 0) return text.trim().toUpperCase();
   let comp = null, after = toks.slice(vi + 1);
   if (MODAL.includes(inf) && after.length && looseInf(after[0])) { comp = after[0]; after = after.slice(1); }
   if (inf === 'ir' && comp) { inf = comp; comp = null; t = 'fut'; } // "voy a comer" = futuro
   const before = toks.slice(0, vi); let s, o = [];
-  if (before.length && PRON[before[0]] !== undefined) { s = U(before[0]); o = before.slice(1); }
-  else if (before.length && [0, 1, 3].includes(p)) { voc = before.map(U); s = SUBJ_DEF[p]; } // un nombre no puede ser sujeto de «iré», «como», «vamos»
+  const pk = before.findIndex(w => PRON[w] !== undefined);
+  if (pk >= 0) { voc = voc.concat(before.slice(0, pk)); s = U(before[pk]); o = before.slice(pk + 1); }
+  else if (before.length && [0, 1, 3].includes(p)) { voc = voc.concat(before); s = SUBJ_DEF[p]; } // un nombre no puede ser sujeto de «iré», «como», «vamos»
   else s = before.length ? before.map(U).join(' ') : SUBJ_DEF[p];
   let tm = times.map(U); if (!tm.length && (t === 'pret' || t === 'impf')) tm = ['ANTES'];
   return fin(tm, s, [...o, ...after].map(U), comp ? [U(comp), U(inf)] : [U(inf)]);
@@ -181,12 +195,12 @@ function copula(toks, q, neg, isQ, text) {
   const no = neg ? 'no ' : '';
   if (!toks.length) return cap(text.trim());
   if (PRON_L[toks[0]] !== undefined) {
-    const p = PRON_L[toks[0]], rest = toks.slice(1).filter(w => !STOP.includes(w)), r0 = rest[0];
+    const p = PRON_L[toks[0]], subjW = toks[0], rest = toks.slice(1).filter(w => !STOP.includes(w)), r0 = rest[0];
     if (!rest.length) return cap(text.trim());
     if (r0 === 'nombre' && q) return done(`cuál es ${POSS_P[p]} nombre`, true);
     if (r0 === 'nombre') return done(`${POSS_P[p]} nombre ${neg ? 'no ' : ''}es ${rest.slice(1).map(cap).join(' ')}`.trim());
-    if (TENER_W.includes(r0)) return done(`${no}${conj('tener', 'pres', p)} ${rest.join(' ')}`, isQ);
-    return done(`${no}${conj(ESTAR_W.includes(r0) ? 'estar' : 'ser', 'pres', p)} ${rest.join(' ')}`, isQ);
+    if (TENER_W.includes(r0)) return done(`${subjW} ${no}${conj('tener', 'pres', p)} ${rest.join(' ')}`, isQ);
+    return done(`${subjW} ${no}${conj(ESTAR_W.includes(r0) ? 'estar' : 'ser', 'pres', p)} ${rest.join(' ')}`, isQ);
   }
   const noun = toks.filter(w => !STOP.includes(w) && w !== q);
   if (q === 'qué' && noun.includes('nombre')) return done(`cuál es ${noun[0] === 'nombre' ? 'tu' : noun[0]} nombre`, true);
@@ -208,32 +222,31 @@ function lscToEs(text) {
   const times = toks.filter(w => TIMEW[w]); toks = toks.filter(w => !TIMEW[w]);
   let q = toks.find(w => QW.includes(w)); toks = toks.filter(w => w !== q); if (q === 'porqué') q = 'por qué';
   const neg = toks.includes('no'); toks = toks.filter(w => w !== 'no');
-  let vi = -1; toks.forEach((w, i) => { if (looseInf(w)) vi = i; }); // el verbo va al final
+  let vi = -1; toks.forEach((w, i) => { if (looseInf(w)) vi = i; }); // el verbo va al final (S-O-V)
   if (vi < 0) return copula(toks, q, neg, isQ, text);
   const main = toks[vi]; let comp = null, fi = vi;
   if (MODAL.includes(main) && vi > 0 && looseInf(toks[vi - 1])) { comp = toks[vi - 1]; fi = vi - 1; }
-  let before = toks.slice(0, fi); const after = toks.slice(vi + 1); let voc = [];
+  let before = toks.slice(0, fi).filter(w => !STOP.includes(w)); const after = toks.slice(vi + 1).filter(w => !STOP.includes(w)); let voc = [];
   const pk = before.findIndex(w => PRON_L[w] !== undefined); if (pk > 0) { voc = before.slice(0, pk).map(cap); before = before.slice(pk); } // «NUBIA YO …»: Nubia es a quien se habla
   let person = 2, subj = '', obj = [], pron = false;
   if (before.length && PRON_L[before[0]] !== undefined) { person = PRON_L[before[0]]; subj = before[0]; obj = before.slice(1); pron = true; }
   else if (before.length) { const n = POSS.includes(before[0]) && before.length > 1 ? 2 : 1; subj = before.slice(0, n).join(' '); obj = before.slice(n); subj = NOUNS[subj] ? withArt(subj) : subj; }
   obj = obj.concat(after);
-  const tense = times.length ? TIMEW[times[0]] : 'pres', dest = (main === 'ir' && !comp) || comp === 'ir';   // «CASA IR QUERER» → «quiero ir a la casa»
+  const tense = times.length ? TIMEW[times[0]] : 'pres', dest = (main === 'ir' && !comp) || comp === 'ir';   // «CASA IR QUERER» → «yo quiero ir a la casa»
   let vp;
   if (main === 'gustar' && !comp) { const pl = /s$/.test(obj[obj.length - 1] || ''); return fin(`${CLITIC[person]} ${pl ? 'gustan' : 'gusta'} ${obj.map(w => withArt(w)).join(' ')}`); }
   if (comp) vp = main === 'ir' ? conj('ir', 'pres', person) + ' a ' + comp : conj(main, tense === 'fut' ? 'pres' : tense, person) + (main === 'tener' ? ' que ' : ' ') + comp;
   else vp = tense === 'fut' && main !== 'ir' ? conj('ir', 'pres', person) + ' a ' + main : conj(main, tense === 'fut' ? 'pres' : tense, person);
   if (main === 'llamar' && !comp) vp = ['me', 'te', 'se', 'nos', 'se'][person] + ' ' + vp; // llamarse
   if (neg) vp = 'no ' + vp;
-  const MASS = ['agua', 'pan', 'ayuda', 'leche', 'café', 'comida', 'dinero', 'carne']; // sin artículo como objeto: "como pan"
+  const MASS = ['agua', 'pan', 'ayuda', 'leche', 'café', 'comida', 'dinero', 'carne']; // sin artículo como objeto: "yo como pan"
   const o = obj.map((w, i) => MASS.includes(w) && !dest ? w : i === 0 && LOCV.includes(main) && !comp && PLACES.includes(w) ? 'en ' + withArt(w) : withArt(w, dest && i === 0)), tw = times.length ? [times[0]] : [];
-  const subjTxt = !pron && subj && !NOUNS[subj.split(' ').pop()] && !/ /.test(subj) && !subj.includes(' ') ? subj : subj;
   const vc = voc.length ? [voc.join(' ') + ','] : [];
   const names = !pron && subj && !NOUNS[subj] && !subj.includes(' ') ? cap(subj) : subj; // nombre propio
-  const sj = pron ? [] : [names];
-  if (q) return fin2([...vc, ...tw, q, vp, ...sj, ...o], true);
-  if (isQ) return fin2([...vc, ...tw, vp, ...sj, ...o], true);
-  return fin2([...vc, ...tw, ...(pron ? [subj] : sj), vp, ...o], false);
+  const sj = pron ? [subj] : [names];
+  if (q) return fin2([...vc, ...tw, q, vp, ...(pron ? [] : sj), ...o], true);
+  if (isQ) return fin2([...vc, ...tw, ...sj, vp, ...o], true);
+  return fin2([...vc, ...tw, ...sj, vp, ...o], false);
   function fin(s) { return cap(s) + '.'; }
   function fin2(parts, question) { const s = cap(parts.filter(Boolean).join(' ')); return question ? `¿${s}?` : s + '.'; }
 }
@@ -245,12 +258,20 @@ const AMB = new Set(['ayuda', 'trabajo', 'estudio', 'compra', 'pago', 'visita', 
 const CHAINV = new Set(['querer', 'poder', 'necesitar', 'deber', 'ir', 'tener', 'gustar', 'saber']); // verbos que llevan otro verbo en infinitivo
 const IJ = /^\s*((?:hola|buenos días|buenas tardes|buenas noches|buen día|gracias|adiós|chao|perdón|disculpa|por favor|mucho gusto)[\s,.!¡¿]*)+/i; // saludos al inicio
 function detect(text) { // LSC (S-O-V): la frase termina en un verbo en infinitivo · Español (S-V-O): verbo conjugado antes del objeto
-  const t = clean(text).filter(w => !TIMEW[w] && !QW.includes(w) && !['no', 'a', 'que', 'de', 'me', 'te', 'se', 'nos'].includes(w));
+  const rawToks = clean(text);
+  const t = rawToks.filter(w => !TIMEW[w] && !QW.includes(w) && !['no', 'a', 'que', 'de', 'me', 'te', 'se', 'nos'].includes(w));
   if (!t.length) return null;
   const last = t[t.length - 1], prev = FORMS[t[t.length - 2]];
   if (looseInf(last)) return prev && CHAINV.has(prev[0]) && !AMB.has(t[t.length - 2]) ? 'es' : 'lsc'; // «quiero comer» es español; «YO COMER QUERER» es LSC
-  return t.some(w => FORMS[w]) ? 'es' : null;
+  if (t.some(w => FORMS[w])) return 'es';
+  if (t.some(w => looseInf(w))) return 'lsc';
+  const nonTime = rawToks.filter(w => !TIMEW[w] && w !== 'no');
+  if (nonTime.length && QW.includes(nonTime[nonTime.length - 1])) return 'lsc';
+  if (PRON_L[t[0]] !== undefined && t.length > 1 && (t[1] === 'nombre' || TENER_W.includes(t[1]) || ESTAR_W.includes(t[1]))) return 'lsc';
+  if (POSS.includes(t[0]) && t[1] === 'nombre') return 'lsc';
+  return null;
 }
+const hasSovInf = text => { const t = clean(text).filter(w => !TIMEW[w] && !QW.includes(w) && w !== 'no'); return t.length >= 2 && looseInf(t[t.length - 1]); };
 const caseMode = s => { const l = /[a-záéíóúüñ]/.test(s), u = /[A-ZÁÉÍÓÚÜÑ]/.test(s); return l && !u ? 'lower' : u && !l ? 'upper' : 'sentence'; };
 const WORD = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/g, norm = w => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /* La traducción conserva el estilo con que se escribió:
@@ -270,7 +291,7 @@ function applyCase(out, mode, src, first = true) {
   return first ? out.replace(/^([^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]*)([a-záéíóúüñ])/, (_, p, c) => p + c.toUpperCase()) : out;
 }
 const EMO = /[\p{Extended_Pictographic}\u200d\ufe0f\u{1F3FB}-\u{1F3FF}]+/gu; // los emojis no se traducen: se conservan
-async function buildMsg(text, role) { // devuelve las dos versiones del mensaje: sordo (LSC) y oyente (español)
+async function buildMsg(text, role) { // devuelve las dos versiones del mensaje: sordo (LSC S-O-V) y oyente (español S-V-O)
   const em = (text.match(EMO) || []).join(''), plain = text.replace(EMO, '').trim();
   if (!plain) return { sordo: text, oyente: text, src: null };
   const ijm = plain.match(IJ), ij = ijm ? ijm[0].replace(/[\s,.!¡¿]+$/, '').trim() : '', core = ijm ? plain.slice(ijm[0].length).trim() : plain;
@@ -278,11 +299,17 @@ async function buildMsg(text, role) { // devuelve las dos versiones del mensaje:
   const src = detect(core) || (role === 'sordo' ? 'lsc' : 'es'), tail = em ? ' ' + em : '', mode = caseMode(plain);
   const ijOut = !ij ? '' : mode === 'upper' ? ij.toUpperCase() : mode === 'lower' ? ij.toLowerCase() : ij;   // el saludo se deja como se escribió
   let sordo, oyente;
-  if (src === 'lsc') {            // escribió en LSC (S-O-V): LSC = lo escrito tal cual · Español = traducción (S-V-O) en el mismo estilo
-    sordo = plain + tail;
-    const t = await aiRefine(core, 'lsc2es', lscToEs(core));
+  if (src === 'lsc') {            // LSC (S-O-V) → Español (S-V-O)
+    const esCore = lscToEs(core);
+    const t = await aiRefine(core, 'lsc2es', esCore);
     oyente = (ij ? (mode === 'sentence' ? cap(ij.toLowerCase()) : ijOut) + ', ' + applyCase(t, mode, core, false) : applyCase(t, mode, core)) + tail;
-  } else {                        // escribió en español (S-V-O): Español = lo escrito tal cual · LSC = traducción (S-O-V) en el mismo estilo
+    if (clean(core).some(w => looseInf(w)) && !hasSovInf(core)) {
+      const sov = await aiRefine(esCore, 'es2lsc', esToLsc(esCore));
+      sordo = (ij ? ijOut + ' ' : '') + applyCase(sov, mode, core, !ij) + tail;
+    } else {
+      sordo = plain + tail;
+    }
+  } else {                        // Español (S-V-O) → LSC (S-O-V)
     oyente = plain + tail;
     const t = await aiRefine(core, 'es2lsc', esToLsc(core));
     sordo = (ij ? ijOut + ' ' : '') + applyCase(t, mode, core, !ij) + tail;
@@ -311,12 +338,16 @@ const uname=id=>(users().find(u=>u.id===id)||{name:'Usuario'}).name;
 /* Chat personal («Mi primer chat»): solo la persona dueña, sin invitados.
    Nombre del chat por persona: quien lo creó ve el nombre que escribió; quien fue invitado ve, por defecto, el nombre de las otras personas (y puede ponerle el suyo). */
 const isPersonal=c=>!!c.personal||(c.title==='Mi primer chat'&&c.members.length===1&&c.members[0]===c.owner);
+const canChatSend=c=>!!c&&(isPersonal(c)||c.members.length>=2);
 const chatTitle=(c,uid=session.id)=>{if(c.names&&c.names[uid])return c.names[uid];if(isPersonal(c)||uid===c.owner)return c.title;const o=c.members.filter(id=>id!==uid).map(uname);return o.length?o.join(', '):c.title};
 const chatSub=c=>isPersonal(c)?'Solo tú':c.members.length+' persona(s)';
 function createChat(title,personal){const c=chats();const n={id:Date.now(),title,owner:session.id,members:[session.id],msgs:[]};if(personal)n.personal=true;c.push(n);store.set(CK,c);activeChat=n.id}
 function patchChat(id,fn){const c=chats();const x=c.find(k=>k.id===id);if(x)fn(x);try{store.set(CK,c)}catch{notify('No se pudo preparar el mensaje para guardarlo. Revisa la conexión y vuelve a intentarlo.')}}
 async function send(text){
-  if(!text.trim())return;const b=await buildMsg(text,session.role);
+  const cur=chats().find(k=>k.id===activeChat);
+  if(!cur||!text.trim())return;
+  if(!canChatSend(cur))return notify('Primero invita a un destinatario con «👥 Invitar amigo» antes de enviar mensajes.');
+  const b=await buildMsg(text,session.role);
   patchChat(activeChat,c=>c.msgs.push({id:Date.now()+''+Math.floor(Math.random()*1000),uid:session.id,from:session.role,sordo:b.sordo,oyente:b.oyente,orig:text,src:b.src,t:Date.now()}));renderTrad()}
 /* ---------- MODOS DE CHAT ----------
    dd = dos personas sordas → videollamada · ds = sordo(s) y oyente(s) → cámara + traductor en vivo + avatar LSC */
@@ -339,16 +370,19 @@ function renderTrad(){
   // Idioma de lectura: LSC (S-O-V), Español (S-V-O) o ambos. Por defecto, el de cada rol.
   const lang=chatLang||(role==='sordo'?'lsc':'es');
   $$('#langSwitch button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
-  hideMenu();const vis=c.msgs.filter(m=>!(m.hiddenFor||[]).includes(session.id));
+  hideMenu();const vis=c.msgs.filter(m=>!(m.hiddenFor||[]).includes(session.id)),ready=canChatSend(c);
   $('#chat').innerHTML=vis.length?vis.map(m=>{const me=m.uid===session.id;
     if(m.type==='call')return `<div class="callrec">📹 Videollamada · ${fmtDur(m.dur)} · ${new Date(m.t).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'})}</div>`;
     const body=m.deleted?'<em class="text-muted">🚫 Mensaje eliminado</em>':lang==='both'?`<div><span class="tag lsc">LSC</span> <span class="big">${esc(m.sordo)}</span></div><div class="mt-1"><span class="tag es">Español</span> <span class="big">${esc(m.oyente)}</span></div>`:`<span class="big">${esc(lang==='lsc'?m.sordo:m.oyente)}</span>`;
     const dots=!m.deleted?`<button class="dots" data-act="dots" data-id="${mid(m)}" data-own="${me?1:0}" aria-label="Opciones del mensaje">⋯</button>`:'';
     const au=m.audio&&!m.deleted?`<audio controls preload="metadata" src="${m.audio}"></audio>`:'';
-    return `<div class="msg ${me?'mine':'other'}"><small>${me?'Tú':esc(uname(m.uid))} · ${m.from==='sordo'?'🧏':m.from==='admin'?'🛡️':'👂'}${m.edited&&!m.deleted?' · editado':''}${m.fwd&&!m.deleted?' · ↪️ Reenviado':''}</small>${au}${body}${dots}</div>`}).join(''):'<p class="text-muted">Escribe el primer mensaje 💬</p>';
+    return `<div class="msg ${me?'mine':'other'}"><small>${me?'Tú':esc(uname(m.uid))} · ${m.from==='sordo'?'🧏':m.from==='admin'?'🛡️':'👂'}${m.edited&&!m.deleted?' · editado':''}${m.fwd&&!m.deleted?' · ↪️ Reenviado':''}</small>${au}${body}${dots}</div>`}).join(''):(ready?'<p class="text-muted">Escribe el primer mensaje 💬</p>':'<p class="text-muted">Aún no has invitado a nadie a esta conversación. Pulsa <b>👥 Invitar amigo</b> antes de enviar mensajes.</p>');
   if(mode==='ds'){const real=[...vis].reverse().filter(m=>!m.deleted&&!m.type),ld=real.find(m=>m.from==='sordo'),ln=real.find(m=>m.from!=='sordo');
     $('#trLive').textContent=ld?ld.oyente:'Aquí aparecerá, en español, lo que exprese la persona sorda.';
     const key=c.id+'|'+(ln?mid(ln):'');if(key!==avLast){avLast=key;AVATAR.sign(ln?ln.sordo:'')}}
+  $('#msgInput').disabled=!ready;$('#msgInput').placeholder=ready?'Escribe tu mensaje…':'Invita primero a tu amigo para enviar mensajes…';
+  $('[data-act="send"]').disabled=!ready;$('[data-act="emoji"]').disabled=!ready;$('#btnMic').disabled=!ready;
+  if(!ready){$('#emojiPanel').hidden=true;recStop()}
   $('#chat').scrollTop=1e6;$('#btnMic').hidden=role==='sordo'}
 let stream=null;
 async function cam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;$('#cam').hidden=true;$('#camPlaceholder').hidden=false;$('#btnCam').textContent='Activar cámara';return}
@@ -364,7 +398,7 @@ let rec=null;const clock=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function recUI(){const on=!!rec;$('#recBar').hidden=!on;$('#inputRow').hidden=on;if(!on)return;
   $('#recTime').textContent=clock(rec.sec);$('#recState').textContent=rec.paused?'En pausa':'Escuchando…';$('#recPause').textContent=rec.paused?'▶ Continuar':'⏸ Pausar';$('#recBar').classList.toggle('paused',rec.paused);
   $('#recLive').textContent=(rec.text+rec.interim).trim()||'Habla ahora: tu voz se convertirá en texto.'}
-function recStart(){if(rec)return;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function recStart(){if(rec)return;const c=chats().find(k=>k.id===activeChat);if(!canChatSend(c))return notify('Primero invita a un destinatario con «👥 Invitar amigo» antes de dictar mensajes.');const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR)return notify('Tu navegador no admite dictado por voz. Usa Chrome o Edge.');
   const sr=new SR();sr.lang='es-CO';sr.continuous=true;sr.interimResults=true;const seed=($('#msgInput').value||'').trim();rec={sr,text:seed?seed+' ':'',interim:'',sec:0,paused:false,live:true};
   sr.onresult=e=>{if(!rec)return;let it='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)rec.text+=x[0].transcript+' ';else it+=x[0].transcript}rec.interim=it;recUI()};
@@ -603,8 +637,8 @@ const A={
  emoji(){const p=$('#emojiPanel');p.hidden=!p.hidden;if(!p.hidden)renderEmoji()},
  emojiTab(d){emojiK=d.k;renderEmoji()},
  emojiPick(d){const i=$('#msgInput'),s=i.selectionStart??i.value.length,e=i.selectionEnd??s;i.value=i.value.slice(0,s)+d.e+i.value.slice(e);i.focus();const p=s+d.e.length;i.setSelectionRange(p,p);i.dispatchEvent(new Event('input'))},
- msgFwd(){fwdId=$('#msgMenu').dataset.id;hideMenu();$('#fwdList').innerHTML=mine().map(c=>`<button class="chat-item" data-act="fwdTo" data-id="${c.id}">${isPersonal(c)?'🔒':'💬'} ${esc(chatTitle(c))}<small>${chatSub(c)}</small></button>`).join('');bootstrap.Modal.getOrCreateInstance($('#fwdModal')).show()},
- fwdTo(d){const ch=chats().find(k=>k.id===activeChat),src=ch&&ch.msgs.find(x=>mid(x)===fwdId);if(!src||src.deleted)return;
+ msgFwd(){fwdId=$('#msgMenu').dataset.id;hideMenu();const targets=mine().filter(canChatSend);$('#fwdList').innerHTML=targets.length?targets.map(c=>`<button class="chat-item" data-act="fwdTo" data-id="${c.id}">${isPersonal(c)?'🔒':'💬'} ${esc(chatTitle(c))}<small>${chatSub(c)}</small></button>`).join(''):'<p class="text-muted mb-0">No hay otros chats disponibles con destinatario.</p>';bootstrap.Modal.getOrCreateInstance($('#fwdModal')).show()},
+ fwdTo(d){const ch=chats().find(k=>k.id===activeChat),dst=chats().find(k=>k.id===+d.id),src=ch&&ch.msgs.find(x=>mid(x)===fwdId);if(!src||src.deleted||!canChatSend(dst))return;
   patchChat(+d.id,c=>c.msgs.push({id:Date.now()+''+Math.floor(Math.random()*1000),uid:session.id,from:session.role,sordo:src.sordo,oyente:src.oyente,orig:src.orig,src:src.src,fwd:true,t:Date.now()}));
   bootstrap.Modal.getInstance($('#fwdModal')).hide();activeChat=+d.id;renderTrad()},
  cTab(d){$$('#cOpts .opt').forEach(b=>b.classList.toggle('on',b.dataset.t===d.t));$('#cInfo').innerHTML=CINFO[d.t]},
